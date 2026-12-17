@@ -4,8 +4,7 @@ Provisioning reference for the NativeLink on-prem stack (enterprise Helm chart
 `1.8.6`, appVersion `v1.9.4`) on Azure Kubernetes Service (AKS), built for
 customers deploying into their own Azure subscription.
 
-Working Terraform lives in this directory (`terraform-modules/azure` in `cloud-platform`). It builds
-in two tiers off one variable:
+This module builds in two tiers off one variable:
 
 | Tier                    | `tier`   | What you get                                                                                                                                                                                             |
 | ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
