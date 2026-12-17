@@ -40,8 +40,8 @@ resource "azurerm_kubernetes_cluster" "this" {
 
   # Local accounts stay enabled so Terraform's kubernetes/helm providers can
   # bootstrap cleanly from kube_config / kube_admin_config without requiring
-  # kubelogin on the operator's host. See providers.tf if your Azure Policy
-  # mandates local_account_disabled = true.
+  # kubelogin on the operator's host. local_account_disabled = true is not
+  # supported.
   role_based_access_control_enabled = true
   local_account_disabled            = false
 

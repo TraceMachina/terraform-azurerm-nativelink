@@ -355,9 +355,9 @@ variable "object_store_shards" {
 # ─────────────────────────────────────────────────────────────────────────────
 
 variable "chart_version" {
-  description = "Version of the NativeLink enterprise Helm chart. This module is written against 1.8.6 (NativeLink v1.9.4). Ignored when chart_source is a local path, where Chart.yaml decides."
+  description = "Version of the NativeLink enterprise Helm chart. This module is written against 1.10.2 (NativeLink v1.10.2). Ignored when chart_source is a local path, where Chart.yaml decides."
   type        = string
-  default     = "1.8.6"
+  default     = "1.10.2"
 }
 
 variable "chart_source" {
@@ -409,15 +409,15 @@ variable "ca_bundle_file" {
 
     The chart's bundled ca-certs Secret carries Amazon roots ONLY, while Azure
     Blob Storage presents a DigiCert chain. When left empty, Terraform fetches
-    https://curl.se/ca/cacert.pem automatically; supply a local file path for
-    air-gapped environments or pinned trust roots.
+    https://curl.se/ca/cacert.pem automatically; supply a local file path to
+    pin the trust roots.
   EOT
   type        = string
   default     = ""
 }
 
 variable "nativelink_image_tag" {
-  description = "Overrides the NativeLink CAS/worker image tag. Empty uses the chart appVersion (v1.9.4 for chart 1.8.6)."
+  description = "Overrides the NativeLink CAS/worker image tag. Empty uses the chart appVersion (v1.10.2 for chart 1.10.2)."
   type        = string
   default     = ""
 }
@@ -667,7 +667,7 @@ variable "provisioner_workers" {
 }
 
 variable "worker_init_tag" {
-  description = "Optional override for nativelink-worker-init tag. Empty follows the chart appVersion (v1.9.4 for chart 1.8.6)."
+  description = "Optional override for nativelink-worker-init tag. Empty follows the chart appVersion (v1.10.2 for chart 1.10.2)."
   type        = string
   default     = ""
 }

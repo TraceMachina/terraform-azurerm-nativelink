@@ -20,6 +20,15 @@ It creates:
 - `kubectl`, to check the deployment and reach it.
 - A NativeLink Enterprise license token. Both tiers need it to pull the chart,
   and tier `full` also pulls license-gated images with it.
+- Room for the defaults in the region: 28 vCPUs (three Standard_D4s_v5
+  system nodes and two Standard_D8ds_v5 workers), counted against the regional
+  total and the DSv5 and DDSv5 family limits. New subscriptions can have lower
+  limits, and hitting one fails partway through the apply. Check them with:
+
+  ```sh
+  az vm list-usage --location "<location>" -o table \
+    --query "[?contains(name.value, 'cores') || contains(name.value, 'DSv5Family')]"
+  ```
 
 ## Usage
 
@@ -30,8 +39,13 @@ folder has more.
 ```hcl
 # The kubernetes and helm providers must point at the cluster the module
 # creates, like the following. Both use the cluster's client certificate.
-provider "azurerm" {
+locals {
   subscription_id = "00000000-0000-0000-0000-000000000000"
+  location        = "eastus2"
+}
+
+provider "azurerm" {
+  subscription_id = local.subscription_id
 
   features {
     resource_group {
@@ -61,11 +75,16 @@ module "nativelink" {
   source  = "TraceMachina/nativelink/azurerm"
   version = "~> 0.1"
 
-  subscription_id          = "00000000-0000-0000-0000-000000000000"
-  location                 = "eastus2"
+  subscription_id          = local.subscription_id
+  location                 = local.location
   tier                     = "mvp"
-  api_allowed_cidrs        = ["203.0.113.0/24"] # your office or VPN egress
+  api_allowed_cidrs        = var.api_allowed_cidrs
   nativelink_license_token = var.nativelink_license_token
+}
+
+variable "api_allowed_cidrs" {
+  description = "Public CIDRs that may reach the cluster API: your IP as a /32, or your office or VPN egress range."
+  type        = list(string)
 }
 
 variable "nativelink_license_token" {
@@ -86,6 +105,9 @@ Then deploy. The first apply takes about 15 minutes:
 
 ```sh
 export TF_VAR_nativelink_license_token="..."
+# Your public IPv4 address, which https://ipinfo.io/ip also shows in a browser.
+# Use your office or VPN egress range instead if you have one.
+export TF_VAR_api_allowed_cidrs="[\"$(curl -4 -s https://ipinfo.io/ip)/32\"]"
 terraform init
 terraform apply
 ```
@@ -137,6 +159,19 @@ For tier `full`, set `tier = "full"`. Its `bazel_flags` also send build events
 `ui_endpoint_command`) and name the worker image each action runs in
 (`container-image`).
 
+To move an `mvp` install to `full`, change `tier`, then replace the Helm
+release (`nativelink` is the module block's name in the Usage example):
+
+```sh
+terraform apply -replace=module.nativelink.helm_release.nativelink
+```
+
+A plain `terraform apply` fails with `PASSWORDS ERROR`: the chart's MongoDB
+creates its password only on a first install, and moving to `full` adds it to a
+release that already exists. The replace uninstalls the release and installs it
+again, so builds stop for a few minutes, the CAS load balancer can get a new
+address, and the `mvp` cache is lost. The cluster and its nodes stay.
+
 The [examples](https://github.com/TraceMachina/terraform-azurerm-nativelink/tree/main/examples)
 show both tiers with explicit node sizes:
 [`mvp`](https://github.com/TraceMachina/terraform-azurerm-nativelink/tree/main/examples/mvp) and
@@ -152,8 +187,8 @@ storage account key is stored in the cluster. Set
 
 **Azure Blob Storage needs a full CA bundle.** The chart's bundled `ca-certs`
 Secret holds Amazon roots only, while Azure Blob presents a DigiCert chain.
-The module fetches Mozilla's CA bundle by default; in an air-gapped network,
-point `ca_bundle_file` at a local copy.
+The module fetches Mozilla's CA bundle at apply by default. To pin the trust
+roots, point `ca_bundle_file` at a local PEM file.
 
 **Pods use VNet addresses.** Pods get real VNet addresses from
 `pod_subnet_cidr` and keep them when talking to other VMs in the VNet or
@@ -161,9 +196,9 @@ peered VNets, so the source of pod traffic is `pod_subnet_cidr`, not
 `node_subnet_cidr`. Attach the module's `nativelink_client_access_nsg_id`
 output, or open rules for `pod_subnet_cidr`, on target VMs.
 
-**Air-gapped installs.** To install a chart you've already pulled, set
+**Installing from a local chart.** To install a chart you've already pulled, set
 `chart_source` to its directory or `.tgz`; tier `mvp` then needs no license
-token. The module is written against chart **1.8.6** (NativeLink **v1.9.4**);
+token. The module is written against chart **1.10.2** (NativeLink **v1.10.2**);
 `chart_version` selects another.
 
 More: [`docs/CUSTOMIZING.md`](https://github.com/TraceMachina/terraform-azurerm-nativelink/blob/main/docs/CUSTOMIZING.md)

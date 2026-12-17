@@ -9,7 +9,7 @@
 #   - "workload_identity" (default, recommended): AKS OIDC issuer + a
 #     User-Assigned Managed Identity holding `Storage Blob Data Contributor`
 #     on the Storage Account. No static storage account key ever enters the
-#     cluster, and `shared_access_key_enabled` is disabled on the account.
+#     cluster.
 #   - "storage_key": projects the Storage Account access key into Kubernetes
 #     Secrets (AZURE_STORAGE_KEY) for environments where Workload Identity is
 #     not desired.

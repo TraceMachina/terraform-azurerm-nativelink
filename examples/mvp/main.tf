@@ -4,7 +4,8 @@
 # the chart unless chart_source points at a local checkout.
 
 module "nativelink" {
-  source = "../.."
+  source  = "TraceMachina/nativelink/azurerm"
+  version = "~> 0.1"
 
   subscription_id   = var.subscription_id
   location          = var.location

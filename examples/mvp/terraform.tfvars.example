@@ -1,7 +1,10 @@
-subscription_id   = "00000000-0000-0000-0000-000000000000" # REPLACE
-location          = "eastus2"
-api_allowed_cidrs = ["203.0.113.0/24"] # REPLACE with your egress, curl -fsS https://checkip.amazonaws.com
+subscription_id = "00000000-0000-0000-0000-000000000000" # REPLACE
+location        = "eastus2"
 
 # Prefer TF_VAR_nativelink_license_token. Empty works when the module's
 # chart_source is pointed at a local chart checkout.
 # nativelink_license_token = ""
+
+# Required. Your public IPv4 address as a /32 (open https://ipinfo.io/ip to see
+# it), or your office or VPN egress range.
+# api_allowed_cidrs = ["<your-ip>/32"]

@@ -54,9 +54,8 @@ locals {
 
   # Mirrors the chart's nativelink.fullname helper, which drops the chart name
   # when the release name already contains it.
-  cas_service_name = format("%s-cas", length(regexall("nativelink", var.helm_release_name)) > 0
-    ? var.helm_release_name
-  : format("%s-nativelink", var.helm_release_name))
+  chart_fullname   = length(regexall("nativelink", var.helm_release_name)) > 0 ? var.helm_release_name : "${var.helm_release_name}-nativelink"
+  cas_service_name = "${local.chart_fullname}-cas"
 
   cas_lb_service_name = "${local.cas_service_name}-lb"
 
@@ -235,8 +234,8 @@ resource "kubernetes_namespace" "this" {
 # Full CA bundle. The chart's bundled ca-certs Secret carries Amazon roots
 # only; Azure Blob Storage presents a DigiCert chain, so CAS writes fail the
 # TLS handshake with UnknownIssuer without a full bundle. Supply ca_bundle_file
-# for air-gapped or pinned installs; leave it empty to fetch curl's Mozilla
-# bundle automatically.
+# to pin the trust roots; leave it empty to fetch curl's Mozilla bundle
+# automatically.
 data "http" "ca_bundle" {
   count = local.is_full && var.ca_bundle_file == "" ? 1 : 0
   url   = "https://curl.se/ca/cacert.pem"

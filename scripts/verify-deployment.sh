@@ -44,7 +44,7 @@ done < <("${KUBECTL[@]}" get pods --no-headers 2>/dev/null | awk '{print $1, $4}
 (( warn == 0 )) && ok "no pod restarts"
 
 hdr "CAS reachable over gRPC"
-CAS_IP="$("${KUBECTL[@]}" get svc -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.loadBalancer.ingress[0].ip}{"\n"}{end}' 2>/dev/null | awk '/-cas /{print $2}')"
+CAS_IP="$("${KUBECTL[@]}" get svc -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.loadBalancer.ingress[0].ip}{"\n"}{end}' 2>/dev/null | awk '/-cas-lb /{print $2}')"
 if [[ -n "$CAS_IP" ]]; then
   ok "CAS load balancer has an address: $CAS_IP"
   if command -v grpcurl >/dev/null 2>&1; then

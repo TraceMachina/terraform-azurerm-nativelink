@@ -1,9 +1,10 @@
 # Tier "full": everything in "mvp", plus the Web UI, self-service API, BEP ETL,
 # Redis, Postgres and MongoDB, the worker provisioner, and Azure Blob Storage
-# reached through Workload Identity with no storage keys.
+# reached through Workload Identity with no storage key in the cluster.
 
 module "nativelink" {
-  source = "../.."
+  source  = "TraceMachina/nativelink/azurerm"
+  version = "~> 0.1"
 
   subscription_id   = var.subscription_id
   location          = var.location

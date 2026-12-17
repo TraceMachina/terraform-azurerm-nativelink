@@ -1,7 +1,7 @@
-# NativeLink 1.8.6 on Azure Kubernetes Service — Terraform Reference
+# NativeLink 1.10.2 on Azure Kubernetes Service — Terraform Reference
 
 Provisioning reference for the NativeLink on-prem stack (enterprise Helm chart
-`1.8.6`, appVersion `v1.9.4`) on Azure Kubernetes Service (AKS), built for
+`1.10.2`, appVersion `v1.10.2`) on Azure Kubernetes Service (AKS), built for
 customers deploying into their own Azure subscription.
 
 This module builds in two tiers off one variable:
@@ -70,9 +70,9 @@ terraform apply
    - **Not needed on AKS**: `metrics-server` and the Azure Disk CSI driver
      (`managed-csi` / `managed-csi-premium`) ship with AKS out of the box.
 
-5. **NativeLink release (`nativelink.tf` + `values/*.yaml.tftpl`)**
+5. **NativeLink release (`main.tf` + `values/*.yaml.tftpl`)**
    - Renders `values/tier-mvp.yaml.tftpl` or `values/tier-full.yaml.tftpl`
-     against chart `1.8.6` (`v1.9.4`).
+     against chart `1.10.2` (`v1.10.2`).
    - Derives worker pod CPU/memory/ephemeral requests, limits and scheduler
      capacity from `worker_pool` so one worker pod fits per worker node and
      satisfies the chart's `checks.yaml` invariants.
@@ -85,9 +85,9 @@ terraform apply
    The chart's bundled `ca-certs` Secret carries Amazon roots only, whereas
    Azure Blob Storage presents a DigiCert chain. Without a full root bundle,
    CAS looks healthy until the first blob reaches Blob Storage, then fails the
-   TLS handshake. `nativelink.tf` fetches `https://curl.se/ca/cacert.pem`
-   automatically when `ca_bundle_file` is empty; set `ca_bundle_file` for
-   air-gapped installs.
+   TLS handshake. `main.tf` fetches `https://curl.se/ca/cacert.pem`
+   automatically when `ca_bundle_file` is empty; set `ca_bundle_file` to a local
+   PEM file to pin the trust roots.
 
 2. **Workload Identity needs BOTH the ServiceAccount annotation AND pod label.**
    AKS's Workload Identity webhook only injects `AZURE_CLIENT_ID`,
@@ -108,19 +108,20 @@ terraform apply
    storage_use_azuread               = true
    ```
 
-   and ensure the principal running `terraform apply` holds
-   `Storage Blob Data Contributor` on the resource group or subscription.
+   Also set `storage_use_azuread = true` on your `azurerm` provider; the module
+   does not configure providers. Ensure the principal running
+   `terraform apply` holds `Storage Blob Data Contributor` on the resource group
+   or subscription.
 
 4. **AKS `local_account_disabled = true` Azure Policy.**
-   By default `providers.tf` authenticates the `kubernetes` and `helm` providers
-   using AKS's admin kubeconfig certificates so operators do not need
-   `kubelogin`. If an Azure Policy requires `local_account_disabled = true`,
-   flip that field in `cluster.tf` and uncomment the `kubelogin` `exec` block
-   documented in `providers.tf`.
+   The module keeps AKS local accounts enabled. The `kubernetes` and `helm`
+   providers authenticate with the cluster's admin client certificate from the
+   `cluster_*` outputs, so operators do not need `kubelogin`. The module does
+   not support an Azure Policy that requires `local_account_disabled = true`.
 
 5. **PostgreSQL password drift across Bitnami upgrades.**
    Inlining `postgresql.auth.password` in Helm values can cause passwords to
-   drift from the initialized database on later upgrades. `nativelink.tf`
+   drift from the initialized database on later upgrades. `main.tf`
    creates a Terraform-owned Secret (`<name_prefix>-postgres`) and wires it via
    `postgresql.auth.existingSecret` so every consumer (Postgres, self-service
    API, BEP ETL, worker-provisioner) reads one immutable source of truth.
@@ -152,7 +153,7 @@ After `terraform apply`:
 ```sh
 $(terraform output -raw kubeconfig_command)
 AZURE_STORAGE_ACCOUNT="$(terraform output -json blob_storage | jq -r '.storage_account // empty')" \
-  ./scripts/verify-deployment.sh
+  bash .terraform/modules/nativelink/scripts/verify-deployment.sh
 ```
 
 `scripts/verify-deployment.sh` checks pod health/restarts, CAS LoadBalancer and
