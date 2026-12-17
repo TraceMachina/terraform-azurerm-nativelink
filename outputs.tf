@@ -53,6 +53,8 @@ output "bazel_flags" {
     "--remote_instance_name=main",
     "--bes_backend=grpc://CAS_IP:50081",
     "--bes_results_url=http://UI_IP/a/onprem/build",
+    # Workers take their image from each action; with none, nothing runs it.
+    "--remote_default_exec_properties=container-image=${var.worker_image}",
     ]) : join(" ", [
     "--remote_cache=grpc://CAS_IP:50051",
     "--remote_executor=grpc://CAS_IP:50051",
