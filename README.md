@@ -9,6 +9,8 @@ It creates:
   Azure CNI with a dedicated pod subnet
 - an Azure Blob Storage account for the cache, reached through Workload
   Identity (tier `full`)
+- ingress-nginx and kube-prometheus-stack with Grafana, in both tiers
+  (`cluster_addons` turns them off)
 - the NativeLink Enterprise Helm chart
 
 ## Before you start
@@ -27,8 +29,22 @@ It creates:
 
   ```sh
   az vm list-usage --location "<location>" -o table \
-    --query "[?contains(name.value, 'cores') || contains(name.value, 'DSv5Family')]"
+    --query "[?name.value=='cores' || name.value=='standardDSv5Family' || name.value=='standardDDSv5Family']"
   ```
+
+- The default VM sizes offered to your subscription in the region. Azure can
+  hold a size back from a subscription even with quota to spare, and the apply
+  then fails on the cluster. A `restriction` here means the size is held back:
+
+  ```sh
+  az vm list-skus --location "<location>" --size Standard_D --all -o table \
+    --query "[?name=='Standard_D4s_v5' || name=='Standard_D8ds_v5'].{size:name, restriction:restrictions[0].reasonCode}"
+  ```
+
+  If one is, set `system_pool` and `worker_pool` with other sizes, such as
+  `Standard_D4s_v6` and `Standard_D8ds_v6`. The
+  [examples](https://github.com/TraceMachina/terraform-azurerm-nativelink/tree/main/examples)
+  show every field.
 
 ## Usage
 
@@ -99,9 +115,11 @@ ones you need from your configuration too:
 output "kubeconfig_command" { value = module.nativelink.kubeconfig_command }
 output "cas_endpoint_command" { value = module.nativelink.cas_endpoint_command }
 output "bazel_flags" { value = module.nativelink.bazel_flags }
+output "ui_endpoint_command" { value = module.nativelink.ui_endpoint_command }
+output "blob_storage" { value = module.nativelink.blob_storage }
 ```
 
-Then deploy. The first apply takes about 15 minutes:
+Then deploy. The first apply takes about 25 minutes:
 
 ```sh
 export TF_VAR_nativelink_license_token="..."
@@ -112,12 +130,31 @@ terraform init
 terraform apply
 ```
 
+If your network leaves through more than one public address, list each of
+them, or use the egress range. When the cluster API refuses the address in
+use, Helm waits up to 15 minutes and then fails with `Kubernetes cluster
+unreachable`; add the address and run `terraform apply` again.
+
 Check that everything came up:
 
 ```sh
 $(terraform output -raw kubeconfig_command)
 bash .terraform/modules/nativelink/scripts/verify-deployment.sh
 ```
+
+The first command merges the cluster into `~/.kube/config`, even with
+`KUBECONFIG` set (add `--file <path>` for another file), and makes it the
+current context. In tier `full`, pass the script the storage account as
+well, so it checks that the cache is being written:
+
+```sh
+AZURE_STORAGE_ACCOUNT=$(terraform output -json blob_storage | jq -r .storage_account) \
+  bash .terraform/modules/nativelink/scripts/verify-deployment.sh
+```
+
+If `terraform apply` or `terraform destroy` stops on a Kubernetes API error,
+such as `the server is currently unable to handle the request` or `context
+deadline exceeded`, run it again: it carries on from where it stopped.
 
 ## Point a build at it
 
@@ -138,6 +175,12 @@ bazel build //... \
   --remote_cache=grpc://localhost:50051 \
   --remote_instance_name=main
 ```
+
+In tier `full`, also forward `50081:50081`, which carries build events, and
+add `--bes_backend=grpc://localhost:50081` and the `container-image` flag from
+`bazel_flags`. The worker provisioner starts the image each action names, so
+an action without one never runs. Tier `mvp` has no build-events port, and
+kubectl refuses the whole port-forward if you name it.
 
 `terraform output bazel_flags` prints the same flags with `CAS_IP` in place of
 the address. Workers run `worker_image`, `buildpack-deps:bookworm` unless you

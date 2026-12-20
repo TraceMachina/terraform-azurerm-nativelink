@@ -225,6 +225,15 @@ resource "kubernetes_namespace" "this" {
   metadata {
     name = var.kubernetes_namespace
   }
+
+  # Destroyed before the worker pool, so its pods can still terminate.
+  depends_on = [azurerm_kubernetes_cluster_node_pool.workers]
+
+  # Deleting it waits out the provisioned workers' 300s termination grace,
+  # which is the provider's whole default timeout.
+  timeouts {
+    delete = "15m"
+  }
 }
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -32,16 +32,19 @@ else
   bad "pods not running:"; printf '        %s\n' $notready
 fi
 
-# CAS and the provisioner restarting ~3x on a cold cluster is a known Redis DNS
-# race and is benign; anything still climbing minutes later is not.
+# CAS and the provisioner restarting a few times on a cold cluster is a known
+# Redis DNS race and is benign (slow volume attach can stretch it to ~5);
+# anything still climbing minutes later is not.
+restarted=0
 while read -r name restarts; do
   [[ -z "$name" ]] && continue
+  (( restarts > 0 )) && restarted=1
   if   (( restarts == 0 )); then :
-  elif (( restarts <= 3 )); then note "$name restarted ${restarts}x (cold-start Redis DNS race is expected here)"
+  elif (( restarts <= 5 )); then note "$name restarted ${restarts}x (cold-start Redis DNS race is expected here)"
   else bad "$name restarted ${restarts}x — not a cold-start race"
   fi
 done < <("${KUBECTL[@]}" get pods --no-headers 2>/dev/null | awk '{print $1, $4}')
-(( warn == 0 )) && ok "no pod restarts"
+(( restarted == 0 )) && ok "no pod restarts"
 
 hdr "CAS reachable over gRPC"
 CAS_IP="$("${KUBECTL[@]}" get svc -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.loadBalancer.ingress[0].ip}{"\n"}{end}' 2>/dev/null | awk '/-cas-lb /{print $2}')"
@@ -63,16 +66,23 @@ hdr "Azure Blob Storage is actually being written"
 # healthy until the first blob reaches Blob Storage.
 if command -v az >/dev/null 2>&1 && [[ -n "${AZURE_STORAGE_ACCOUNT:-}" ]]; then
   container="${AZURE_CAS_CONTAINER:-cas}"
-  n="$(az storage blob list \
-    --account-name "$AZURE_STORAGE_ACCOUNT" \
-    --container-name "$container" \
-    --auth-mode login \
-    --num-results 10 \
-    --query 'length(@)' -o tsv 2>/dev/null || true)"
+  list_blobs() {
+    az storage blob list \
+      --account-name "$AZURE_STORAGE_ACCOUNT" \
+      --container-name "$container" \
+      --auth-mode "$1" \
+      --num-results 10 \
+      --query 'length(@)' -o tsv 2>/dev/null
+  }
+  # Subscription Owner has no data-plane role, so listing as the signed-in user
+  # fails without Storage Blob Data Reader; the account key still works.
+  n="$(list_blobs login || list_blobs key || true)"
   if [[ "${n:-0}" -gt 0 ]]; then
     ok "container $AZURE_STORAGE_ACCOUNT/$container holds blobs (sampled $n)"
+  elif [[ -n "$n" ]]; then
+    note "container $AZURE_STORAGE_ACCOUNT/$container is empty — expected until a build runs"
   else
-    note "container $AZURE_STORAGE_ACCOUNT/$container is empty (or az CLI lacks Storage Blob Data Reader) — expected until a build runs"
+    note "could not list $AZURE_STORAGE_ACCOUNT/$container (needs Storage Blob Data Reader, or access to the account key)"
   fi
 else
   note "set AZURE_STORAGE_ACCOUNT (and have az CLI authenticated) to check Blob Storage writes"
@@ -157,7 +167,7 @@ if [[ -n "$hpa" ]]; then
   if grep -q "<unknown>" <<<"$hpa"; then
     bad "HPA targets read <unknown> — AKS metrics-server is not serving metrics.k8s.io"
   else
-    ok "HPA has live metrics: $(awk '{print $1" "$3}' <<<"$hpa" | tr '\n' ' ')"
+    ok "HPA has live metrics: $(awk '{print $1}' <<<"$hpa" | tr '\n' ' ')"
   fi
 else
   note "no HPA objects"
